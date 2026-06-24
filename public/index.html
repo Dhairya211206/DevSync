@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DevSync — Real-Time Collaborative IDE</title>
+  <meta name="description" content="DevSync: Real-time collaborative IDE with AI code review, sandboxed execution, and team coding rooms."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css"/>
+
+  <!-- Extra landing-page styles (large-scale components) -->
+  <style>
+    /* ── LANDING HERO ── */
+    .lp-hero {
+      position: relative; z-index: 10;
+      padding: 100px 40px 80px;
+      max-width: 1240px; margin: 0 auto;
+      display: grid; grid-template-columns: 1fr 440px; gap: 80px; align-items: center;
+    }
+    .lp-hero-left {}
+    .lp-eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .14em;
+      color: #a5b4fc;
+      background: rgba(99,102,241,.12); border: 1px solid rgba(99,102,241,.3);
+      border-radius: 100px; padding: 7px 18px; margin-bottom: 24px;
+    }
+    .lp-eyebrow-dot { width: 8px; height: 8px; border-radius: 50%; background: #818cf8; animation: pulse-dot 2s infinite; }
+    .lp-title {
+      font-size: clamp(52px, 6vw, 76px);
+      font-weight: 900; letter-spacing: -3.5px; line-height: 1.02;
+      background: linear-gradient(140deg, #f8fafc 0%, #cbd5e1 30%, #a5b4fc 70%, #ec4899 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 24px;
+    }
+    .lp-subtitle {
+      font-size: 19px; color: #94a3b8; line-height: 1.8; max-width: 520px; margin-bottom: 40px;
+    }
+    .lp-cta-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .lp-cta-primary {
+      display: inline-flex; align-items: center; gap: 10px;
+      height: 56px; padding: 0 32px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6 50%, #ec4899 100%);
+      color: #fff; border: none; border-radius: 16px;
+      font-size: 15.5px; font-weight: 700; cursor: pointer;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 8px 32px rgba(99,102,241,.45), 0 0 0 1px rgba(99,102,241,.3), 0 0 30px rgba(168,85,247,.2);
+      position: relative; overflow: hidden;
+    }
+    .lp-cta-primary::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,rgba(255,255,255,.15),transparent); opacity:0; transition:.25s; }
+    .lp-cta-primary:hover::before { opacity:1; }
+    .lp-cta-primary:hover { transform: scale(1.02) translateY(-2px); box-shadow: 0 14px 40px rgba(99,102,241,.55), 0 0 0 1px rgba(99,102,241,.4), 0 0 40px rgba(168,85,247,.3); }
+    .lp-cta-secondary {
+      display: inline-flex; align-items: center; gap: 10px;
+      height: 56px; padding: 0 26px;
+      background: rgba(255,255,255,.04); color: #cbd5e1;
+      border: 1.5px solid rgba(255,255,255,.1); border-radius: 16px;
+      font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .lp-cta-secondary:hover { color: #f8fafc; border-color: rgba(99,102,241,.4); background: rgba(99,102,241,.08); transform: translateY(-1px); }
+    .lp-trust {
+      display: flex; align-items: center; gap: 24px; margin-top: 36px;
+      font-size: 13px; color: #64748b;
+    }
+    .lp-trust-item { display: flex; align-items: center; gap: 7px; }
+    .lp-trust-icon { font-size: 15px; }
+
+    /* Form card right side */
+    .lp-form-side {
+      background: rgba(10,10,26,.95);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 28px; padding: 40px;
+      box-shadow: 0 30px 80px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.04), 0 0 50px rgba(168,85,247,.08);
+      backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+    }
+
+    /* ── LANG STRIP ── */
+    .lang-strip {
+      position: relative; z-index: 10;
+      border-top: 1px solid rgba(255,255,255,.05);
+      border-bottom: 1px solid rgba(255,255,255,.05);
+      background: rgba(8,8,22,.6);
+      padding: 18px 40px;
+      display: flex; align-items: center; gap: 40px;
+      overflow: hidden;
+      justify-content: center;
+    }
+    .ls-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: #334155; white-space: nowrap; }
+    .ls-langs { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    .ls-lang-chip {
+      display: flex; align-items: center; gap: 7px;
+      padding: 7px 16px; border-radius: 100px;
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+      font-size: 13px; font-weight: 700;
+      transition: all .2s;
+    }
+    .ls-lang-chip:hover { background: rgba(99,102,241,.1); border-color: rgba(99,102,241,.3); }
+    .ls-lang-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+    /* ── BENTO FEATURES ── */
+    .bento-section {
+      position: relative; z-index: 10;
+      padding: 100px 40px;
+      max-width: 1240px; margin: 0 auto;
+    }
+    .bento-label {
+      text-align: center; margin-bottom: 16px;
+      font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .16em; color: #818cf8;
+    }
+    .bento-title {
+      text-align: center; font-size: clamp(34px, 4.5vw, 52px);
+      font-weight: 900; letter-spacing: -2px;
+      background: linear-gradient(135deg, #f8fafc 20%, #a5b4fc 60%, #ec4899 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 16px;
+    }
+    .bento-sub {
+      text-align: center; color: #64748b; font-size: 17.5px; margin-bottom: 64px; max-width: 560px; margin-left: auto; margin-right: auto;
+    }
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: auto auto;
+      gap: 20px;
+    }
+    .bento-card {
+      background: rgba(13,13,29,0.75);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 24px;
+      padding: 34px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); position: relative; overflow: hidden;
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    }
+    .bento-card::after {
+      content: ''; position: absolute; inset: 0;
+      background: var(--grad-glow);
+      opacity: 0; transition: opacity .3s ease; pointer-events: none;
+    }
+    .bento-card:hover { border-color: rgba(168,85,247,.45); transform: translateY(-4px); box-shadow: 0 20px 50px rgba(0,0,0,.6), 0 0 30px rgba(168,85,247,.15); }
+    .bento-card:hover::after { opacity: 1; }
+    .bento-card.wide { grid-column: span 2; }
+    .bento-card.tall { grid-row: span 2; }
+    .bento-icon {
+      width: 56px; height: 56px; border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; margin-bottom: 24px;
+      background: linear-gradient(135deg, rgba(99,102,241,.15), rgba(139,92,246,.1));
+      border: 1px solid rgba(99,102,241,.25);
+    }
+    .bento-card h3 { font-size: 19px; font-weight: 800; color: #f8fafc; margin-bottom: 12px; letter-spacing: -.4px; }
+    .bento-card p { font-size: 14.5px; color: #94a3b8; line-height: 1.75; }
+    .bento-tag {
+      display: inline-flex; align-items: center;
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+      padding: 4px 12px; border-radius: 100px; margin-top: 20px;
+    }
+    .bento-tag.green { color: #34d399; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.3); }
+    .bento-tag.blue  { color: #60a5fa; background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.3); }
+    .bento-tag.purple{ color: #c084fc; background: rgba(168,85,247,.12); border: 1px solid rgba(168,85,247,.3); }
+    .bento-tag.cyan  { color: #22d3ee; background: rgba(6,182,212,.12);  border: 1px solid rgba(6,182,212,.3); }
+    /* Live preview mockup */
+    .bento-code-preview {
+      margin-top: 20px; padding: 16px;
+      background: rgba(0,0,0,.4); border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.06);
+      font-family: 'JetBrains Mono', monospace; font-size: 12px;
+      line-height: 1.8; color: #94a3b8; overflow: hidden;
+    }
+    .bcp-kw  { color: #818cf8; }
+    .bcp-fn  { color: #60a5fa; }
+    .bcp-str { color: #34d399; }
+    .bcp-cm  { color: #475569; }
+    /* Cursor mockup */
+    .bento-cursors {
+      margin-top: 20px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .bc-row { display: flex; align-items: center; gap: 10px; }
+    .bc-cursor { width: 2px; height: 18px; border-radius: 2px; animation: shimmer 1.5s infinite; }
+    .bc-line {
+      height: 8px; border-radius: 4px;
+      background: rgba(255,255,255,.08);
+    }
+
+    /* ── HOW IT WORKS ── */
+    .how-section {
+      position: relative; z-index: 10;
+      padding: 100px 40px;
+      border-top: 1px solid rgba(255,255,255,.05);
+      background: rgba(4,4,12,0.6);
+    }
+    .how-inner { max-width: 1240px; margin: 0 auto; }
+    .how-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 64px; }
+    .how-step {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding: 32px;
+      background: rgba(13,13,29,0.75); border: 1px solid rgba(255,255,255,.08); border-radius: 24px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    }
+    .how-step:hover { border-color: rgba(168,85,247,.45); transform: translateY(-4px); box-shadow: 0 16px 36px rgba(0,0,0,.6), 0 0 20px rgba(168,85,247,.1); }
+    .how-num {
+      width: 46px; height: 46px; border-radius: 14px; flex-shrink: 0;
+      background: var(--grad-brand);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 17px; font-weight: 900; color: #fff;
+      box-shadow: 0 6px 20px rgba(99,102,241,.3);
+    }
+    .how-step h4 { font-size: 17px; font-weight: 800; color: #f8fafc; letter-spacing: -.3px; }
+    .how-step p { font-size: 14px; color: #94a3b8; line-height: 1.7; }
+
+    /* ── FOOTER ── */
+    .lp-footer {
+      position: relative; z-index: 10;
+      border-top: 1px solid rgba(255,255,255,.06);
+      background: #020208;
+      padding: 80px 40px 40px;
+    }
+
+    /* ── DASHBOARD EXTRAS ── */
+    /* Quick actions strip above rooms grid */
+    .quick-actions-strip {
+      display: flex; gap: 16px; margin-bottom: 32px; flex-wrap: wrap;
+    }
+    .qa-card {
+      display: flex; align-items: center; gap: 16px;
+      padding: 18px 24px; border-radius: 16px;
+      background: rgba(13,13,29,0.75); border: 1px solid rgba(255,255,255,.08);
+      cursor: pointer; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); flex: 1; min-width: 200px;
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    }
+    .qa-card:hover { border-color: rgba(168,85,247,.45); background: rgba(20,20,44,0.85); transform: translateY(-3px); box-shadow: 0 12px 32px rgba(0,0,0,.6), 0 0 20px rgba(168,85,247,.1); }
+    .qa-icon {
+      width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 20px;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .qa-icon.indigo { background: rgba(99,102,241,.12); border: 1px solid rgba(99,102,241,.25); }
+    .qa-icon.green  { background: rgba(16,185,129,.12);  border: 1px solid rgba(16,185,129,.25); }
+    .qa-icon.cyan   { background: rgba(6,182,212,.12);   border: 1px solid rgba(6,182,212,.25); }
+    .qa-icon.purple { background: rgba(168,85,247,.12);  border: 1px solid rgba(168,85,247,.25); }
+    .qa-label { font-size: 15px; font-weight: 800; color: #f8fafc; letter-spacing: -0.2px; }
+    .qa-sub   { font-size: 12.5px; color: #64748b; margin-top: 3px; }
+    .qa-arrow { margin-left: auto; color: #475569; font-size: 18px; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+    .qa-card:hover .qa-arrow { transform: translateX(4px); color: #c084fc; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════
+     LOADING SCREEN
+══════════════════════════════════════════════════ -->
+<div id="loadingScreen" class="loading-screen">
+  <div class="ls-logo">
+    <svg width="38" height="38" viewBox="0 0 28 28" fill="none">
+      <path d="M4 14L10 8L16 14L10 20L4 14Z" fill="#6366f1"/>
+      <path d="M12 14L18 8L24 14L18 20L12 14Z" fill="#8b5cf6" opacity="0.85"/>
+    </svg>
+    <span>DevSync</span>
+  </div>
+  <div class="ls-spinner"><div class="spin-ring"></div></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     AUTH / LANDING PAGE
+══════════════════════════════════════════════════ -->
+<div id="authOverlay" class="auth-overlay hidden">
+  <canvas id="authCanvas" class="auth-canvas"></canvas>
+
+  <!-- Top Nav -->
+  <header class="auth-nav">
+    <div class="auth-nav-brand">
+      <div class="ds-logo-mark">
+        <svg width="18" height="18" viewBox="0 0 28 28" fill="none">
+          <path d="M4 14L10 8L16 14L10 20L4 14Z" fill="#6366f1"/>
+          <path d="M12 14L18 8L24 14L18 20L12 14Z" fill="#8b5cf6" opacity="0.85"/>
+        </svg>
+      </div>
+      <span class="ds-logo-text">DevSync</span>
+      <span style="font-size:11px;font-weight:700;color:#4f46e5;background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.25);border-radius:100px;padding:2px 9px;margin-left:4px">BETA</span>
+    </div>
+    <div class="auth-nav-links">
+      <a href="#features-section" class="anav-link">Features</a>
+      <a href="#how-section" class="anav-link">How it Works</a>
+      <button id="navStatusBtnLp" class="anav-link" style="background:none;border:none;cursor:pointer;font-family:inherit;" onclick="openStatusModal()">System Status</button>
+      <button id="navDocsBtnLp" class="anav-link" style="background:none;border:none;cursor:pointer;font-family:inherit;" onclick="openDocsModal()">Docs</button>
+      <button id="guestDemoBtnLp" class="anav-link" style="background:none;border:none;cursor:pointer;font-family:inherit;color:#c084fc;font-weight:600;">Demo</button>
+      <a href="https://github.com/yourusername/devsync" target="_blank" class="anav-link">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+      <button class="lp-cta-primary" style="height:38px;padding:0 18px;font-size:13px;border-radius:10px" onclick="document.getElementById('tabLogin').click();document.querySelector('.auth-form-card-centered').scrollIntoView({behavior:'smooth'})">
+        Sign In →
+      </button>
+    </div>
+  </header>
+
+  <!-- ── HERO SECTION ── -->
+  <div class="lp-hero">
+    <!-- Left: headline + CTA -->
+    <div class="lp-hero-left" style="animation:fadeUp .7s ease">
+      <div class="lp-eyebrow">
+        <span class="lp-eyebrow-dot"></span>
+        Real-Time · AI-Powered · Open Source
+      </div>
+      <h1 class="lp-title">Code Together.<br>Ship Together.</h1>
+      <p class="lp-subtitle">DevSync is a collaborative IDE where your whole team codes in the same room, sees each other's cursors, runs code in a secure sandbox, and gets AI feedback — all in real-time.</p>
+      <div class="lp-cta-row">
+        <button class="lp-cta-primary" onclick="document.getElementById('tabRegister').click();document.querySelector('.lp-form-side').scrollIntoView({behavior:'smooth'})">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Start Coding Free
+        </button>
+        <button id="guestDemoBtn" class="lp-cta-secondary" style="border-color:rgba(139,92,246,.4);color:#c084fc;background:rgba(139,92,246,.05)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Try Live Demo →
+        </button>
+        <button class="lp-cta-secondary" onclick="document.getElementById('features-section').scrollIntoView({behavior:'smooth'})">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          See Features
+        </button>
+      </div>
+      <div class="lp-trust">
+        <div class="lp-trust-item"><span class="lp-trust-icon">🔒</span> JWT Auth</div>
+        <div class="lp-trust-item"><span class="lp-trust-icon">🛡</span> Judge0 Sandbox</div>
+        <div class="lp-trust-item"><span class="lp-trust-icon">⚡</span> &lt;50ms Sync</div>
+        <div class="lp-trust-item"><span class="lp-trust-icon">🤖</span> Gemini AI</div>
+      </div>
+    </div>
+
+    <!-- Right: Auth form -->
+    <div class="lp-form-side" style="animation:fadeUp .8s ease .1s both">
+      <div class="auth-tabs">
+        <button id="tabLogin" type="button" class="auth-tab active" onclick="switchTab('login')">Sign In</button>
+        <button id="tabRegister" type="button" class="auth-tab" onclick="switchTab('register')">Create Account</button>
+      </div>
+
+      <!-- Login -->
+      <form id="loginForm" class="auth-form" action="#" method="post" novalidate onsubmit="event.preventDefault(); if(window.handleLogin) window.handleLogin(event); return false;">
+        <div class="form-group">
+          <label for="loginEmail" class="form-label">Email address</label>
+          <input id="loginEmail" type="email" class="form-input" placeholder="you@example.com" autocomplete="email" required/>
+        </div>
+        <div class="form-group">
+          <label for="loginPassword" class="form-label">Password</label>
+          <div class="pw-wrap">
+            <input id="loginPassword" type="password" class="form-input" placeholder="Your password" autocomplete="current-password" required/>
+            <button type="button" id="toggleLoginPw" class="pw-toggle" aria-label="Show/hide">
+              <svg id="eyeIconLogin" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="loginError" class="form-error hidden"></div>
+        <button type="submit" id="loginBtn" class="btn-submit">
+          <span class="btn-label">Sign In</span>
+          <div class="btn-spin hidden"><div class="spin-ring sm"></div></div>
+        </button>
+        <p class="form-switch">No account? <button type="button" class="form-link" onclick="switchTab('register')">Create one free →</button></p>
+      </form>
+
+      <!-- Register -->
+      <form id="registerForm" class="auth-form hidden" action="#" method="post" novalidate onsubmit="event.preventDefault(); if(window.handleRegister) window.handleRegister(event); return false;">
+        <div class="form-group">
+          <label for="regUsername" class="form-label">Username</label>
+          <input id="regUsername" type="text" class="form-input" placeholder="johndoe" autocomplete="username" required minlength="3" maxlength="30"/>
+          <span class="form-hint">3–30 characters, letters/numbers/underscores</span>
+        </div>
+        <div class="form-group">
+          <label for="regEmail" class="form-label">Email</label>
+          <input id="regEmail" type="email" class="form-input" placeholder="you@example.com" autocomplete="email" required/>
+        </div>
+        <div class="form-group">
+          <label for="regPassword" class="form-label">Password</label>
+          <div class="pw-wrap">
+            <input id="regPassword" type="password" class="form-input" placeholder="Min 6 characters" autocomplete="new-password" required minlength="6"/>
+            <button type="button" id="toggleRegPw" class="pw-toggle" aria-label="Show/hide">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="registerError" class="form-error hidden"></div>
+        <button type="submit" id="registerBtn" class="btn-submit">
+          <span class="btn-label">Create Account</span>
+          <div class="btn-spin hidden"><div class="spin-ring sm"></div></div>
+        </button>
+        <p class="form-switch">Already have an account? <button type="button" class="form-link" onclick="switchTab('login')">Sign in →</button></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── LANGUAGE STRIP ── -->
+  <div class="lang-strip">
+    <span class="ls-label">Supports</span>
+    <div class="ls-langs">
+      <div class="ls-lang-chip"><span class="ls-lang-dot" style="background:#f7df1e"></span> JavaScript</div>
+      <div class="ls-lang-chip"><span class="ls-lang-dot" style="background:#3776ab"></span> Python</div>
+      <div class="ls-lang-chip"><span class="ls-lang-dot" style="background:#3178c6"></span> TypeScript</div>
+      <div class="ls-lang-chip"><span class="ls-lang-dot" style="background:#f89820"></span> Java</div>
+      <div class="ls-lang-chip"><span class="ls-lang-dot" style="background:#659ad2"></span> C++</div>
+      <div class="ls-lang-chip"><span class="ls-lang-dot" style="background:#00add8"></span> Go</div>
+    </div>
+    <span class="ls-label">via Judge0 CE</span>
+  </div>
+
+  <!-- ── BENTO FEATURES ── -->
+  <section id="features-section" class="bento-section">
+    <p class="bento-label">Why DevSync?</p>
+    <h2 class="bento-title">Everything your team needs to code together</h2>
+    <p class="bento-sub">One platform for writing, running, reviewing, and discussing code — no setup, no lag.</p>
+
+    <div class="bento-grid">
+      <!-- Card 1: Real-time (wide) -->
+      <div class="bento-card wide">
+        <div class="bento-icon" style="color:var(--indigo-lt)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </div>
+        <h3>Sub-50ms Real-Time Sync</h3>
+        <p>Every keystroke is instantly shared via Socket.io WebSockets. See your teammates' colored cursors move in real-time — no lag, no conflicts.</p>
+        <div class="bento-tag green">Live Now</div>
+        <div class="bento-cursors">
+          <div class="bc-row">
+            <div class="bc-cursor" style="background:#6366f1"></div>
+            <div class="bc-line" style="width:55%;background:rgba(99,102,241,.15)"></div>
+          </div>
+          <div class="bc-row">
+            <div class="bc-cursor" style="background:#10b981"></div>
+            <div class="bc-line" style="width:38%"></div>
+          </div>
+          <div class="bc-row">
+            <div class="bc-cursor" style="background:#ec4899"></div>
+            <div class="bc-line" style="width:70%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Code execution (tall) -->
+      <div class="bento-card tall">
+        <div class="bento-icon" style="color:var(--cyan-lt)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h3>Sandboxed Execution</h3>
+        <p>Code runs in isolated Judge0 CE containers. No Docker setup needed — just hit Run.</p>
+        <div class="bento-tag cyan">6 Languages</div>
+        <div class="bento-code-preview">
+          <span class="bcp-kw">function</span> <span class="bcp-fn">fibonacci</span>(n) {<br>
+          &nbsp;&nbsp;<span class="bcp-kw">if</span> (n &lt;= 1) <span class="bcp-kw">return</span> n;<br>
+          &nbsp;&nbsp;<span class="bcp-kw">return</span> <span class="bcp-fn">fib</span>(n-1) + <span class="bcp-fn">fib</span>(n-2);<br>
+          }<br>
+          <span class="bcp-cm">// ✓ Output: 55 (44ms)</span>
+        </div>
+      </div>
+
+      <!-- Card 3: AI Review -->
+      <div class="bento-card">
+        <div class="bento-icon" style="color:var(--purple-lt)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M12 2V6"/><path d="M8 6H16"/><circle cx="8.5" cy="15.5" r="1.5"/><circle cx="15.5" cy="15.5" r="1.5"/><path d="M9 19h6"/></svg>
+        </div>
+        <h3>Gemini AI Review</h3>
+        <p>Get instant feedback on bugs, complexity, style, and performance — powered by Gemini 2.0 Flash.</p>
+        <div class="bento-tag purple">Score 8/10</div>
+      </div>
+
+      <!-- Card 4: Chat -->
+      <div class="bento-card">
+        <div class="bento-icon" style="color:var(--indigo-lt)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <h3>Built-In Room Chat</h3>
+        <p>Live team chat in every room. Discuss, review, and pair-program without leaving the editor.</p>
+        <div class="bento-tag blue">Live Chat</div>
+      </div>
+
+      <!-- Card 5: History (wide) -->
+      <div class="bento-card wide">
+        <div class="bento-icon" style="color:var(--green-lt)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <h3>Execution History & Restore</h3>
+        <p>Every code run is saved to the database. Click any past run to instantly restore the code that worked. Never lose a working solution again.</p>
+        <div class="bento-tag green">Auto-Saved</div>
+      </div>
+
+      <!-- Card 6: Invite -->
+      <div class="bento-card">
+        <div class="bento-icon" style="color:var(--purple-lt)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        </div>
+        <h3>Secure Invite Links</h3>
+        <p>Generate token-based invite links with 24h expiry for private rooms. Share with a click.</p>
+        <div class="bento-tag purple">Token Auth</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── HOW IT WORKS ── -->
+  <section id="how-section" class="how-section">
+    <div class="how-inner">
+      <p class="bento-label">Simple Setup</p>
+      <h2 class="bento-title">Start coding in 30 seconds</h2>
+      <p class="bento-sub">No install. No config. Just sign up, create a room, and share the link.</p>
+      <div class="how-steps">
+        <div class="how-step">
+          <div class="how-num">1</div>
+          <h4>Create Account</h4>
+          <p>Sign up with email in seconds. JWT tokens handle your session securely.</p>
+        </div>
+        <div class="how-step">
+          <div class="how-num">2</div>
+          <h4>Create a Room</h4>
+          <p>Pick a language, give your room a name, and choose public or private access.</p>
+        </div>
+        <div class="how-step">
+          <div class="how-num">3</div>
+          <h4>Share Invite Link</h4>
+          <p>Generate a token-based invite link and share it with your team — they join instantly.</p>
+        </div>
+        <div class="how-step">
+          <div class="how-num">4</div>
+          <h4>Code Together</h4>
+          <p>Everyone sees live edits, cursors, and chat. Run code, get AI feedback, restore history.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── FOOTER ── -->
+  <footer class="lp-footer">
+    <div class="footer-grid">
+      <div class="footer-col brand-col">
+        <div class="footer-logo">
+          <svg width="20" height="20" viewBox="0 0 28 28" fill="none"><path d="M4 14L10 8L16 14L10 20L4 14Z" fill="#6366f1"/><path d="M12 14L18 8L24 14L18 20L12 14Z" fill="#8b5cf6" opacity="0.85"/></svg>
+          DevSync
+        </div>
+        <p class="footer-desc">A real-time collaborative coding platform built by a 2nd year CS student passionate about real-time systems and developer tools.</p>
+      </div>
+      <div class="footer-col">
+        <h4 class="footer-heading">Platform</h4>
+        <a href="#features-section" class="footer-link">Features</a>
+        <a href="#how-section" class="footer-link">How It Works</a>
+        <a href="/api/health" target="_blank" class="footer-link">API Status</a>
+        <a href="https://github.com/yourusername/devsync" target="_blank" class="footer-link">GitHub ↗</a>
+      </div>
+      <div class="footer-col">
+        <h4 class="footer-heading">Languages</h4>
+        <a href="#" class="footer-link">JavaScript</a>
+        <a href="#" class="footer-link">Python</a>
+        <a href="#" class="footer-link">C++ / Java</a>
+        <a href="#" class="footer-link">TypeScript / Go</a>
+      </div>
+      <div class="footer-col">
+        <h4 class="footer-heading">Tech Stack</h4>
+        <a href="https://socket.io" target="_blank" class="footer-link">Socket.io</a>
+        <a href="https://judge0.com" target="_blank" class="footer-link">Judge0 CE</a>
+        <a href="https://supabase.com" target="_blank" class="footer-link">Supabase</a>
+        <a href="https://aistudio.google.com" target="_blank" class="footer-link">Gemini API</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      © 2026 DevSync — Built with ♥ as a portfolio project. Not affiliated with any company.
+    </div>
+  </footer>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     MAIN APP
+══════════════════════════════════════════════════ -->
+<div id="app" class="hidden">
+
+  <!-- ══ NAV ══ -->
+  <nav class="app-nav">
+    <div class="nav-container">
+      <div class="nav-brand" id="navBrand">
+        <div class="ds-logo-mark">
+          <svg width="18" height="18" viewBox="0 0 28 28" fill="none">
+            <path d="M4 14L10 8L16 14L10 20L4 14Z" fill="#6366f1"/>
+            <path d="M12 14L18 8L24 14L18 20L12 14Z" fill="#8b5cf6" opacity="0.85"/>
+          </svg>
+        </div>
+        <span class="ds-logo-text">DevSync</span>
+      </div>
+
+      <div class="nav-sep"></div>
+
+      <!-- Breadcrumb (workspace only) -->
+      <div id="breadcrumb" class="nav-breadcrumb hidden">
+        <button id="backToRooms" class="crumb-back">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          Dashboard
+        </button>
+        <span class="crumb-sep">/</span>
+        <span id="crumbRoom" class="crumb-room"></span>
+        <button id="copyRoomLinkBtn" class="crumb-action" title="Generate & copy invite link">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          Copy Invite
+        </button>
+      </div>
+
+      <!-- Nav links (dashboard only) -->
+      <div id="navLinks" class="nav-links">
+        <button id="navPublicBtn" class="nav-link active" data-filter="public">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          Public Rooms
+        </button>
+        <button id="navMineBtn" class="nav-link" data-filter="mine">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          My Rooms
+        </button>
+        <button id="navStatusBtn" class="nav-link">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          System Status
+        </button>
+        <button id="navDocsBtn" class="nav-link">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Docs
+        </button>
+      </div>
+
+      <div class="nav-right">
+        <div id="userMenu" class="user-menu">
+          <div id="navAvatar" class="user-avatar"></div>
+          <div class="user-info">
+            <span id="navUser" class="user-name"></span>
+            <span class="user-role">Developer</span>
+          </div>
+          <button id="logoutBtn" class="nav-logout" title="Sign out">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ══ DASHBOARD ══ -->
+  <div id="dashboard">
+
+    <!-- Hero / Stats -->
+    <section class="dash-hero">
+      <div class="dash-hero-inner">
+        <div class="dash-welcome">
+          <div class="welcome-badge">Developer Cockpit</div>
+          <h1>Welcome back, <span id="welcomeName" class="welcome-name">Developer</span></h1>
+          <p>Your collaborative workspace is ready. Start a sandbox, join a room, or create a new session.</p>
+        </div>
+        <div class="dash-stats">
+          <div class="stat-card" onclick="openStatusModal()" style="cursor:pointer" title="System health">
+            <div class="stat-icon" style="color:var(--indigo-lt)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <div class="stat-info-wrap">
+              <div class="stat-value" style="color:#34d399">&lt;50ms</div>
+              <div class="stat-label">Sync Latency</div>
+            </div>
+          </div>
+          <div class="stat-card" onclick="openStatusModal()" style="cursor:pointer" title="Sandbox status">
+            <div class="stat-icon" style="color:var(--cyan-lt)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div class="stat-info-wrap">
+              <div class="stat-value">Judge0</div>
+              <div class="stat-label">Sandbox Engine</div>
+            </div>
+          </div>
+          <div class="stat-card" onclick="openStatusModal()" style="cursor:pointer" title="AI status">
+            <div class="stat-icon" style="color:var(--purple-lt)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M12 2V6"/><path d="M8 6H16"/><circle cx="8.5" cy="15.5" r="1.5"/><circle cx="15.5" cy="15.5" r="1.5"/><path d="M9 19h6"/></svg>
+            </div>
+            <div class="stat-info-wrap">
+              <div class="stat-value">Gemini AI</div>
+              <div class="stat-label">Code Reviewer</div>
+            </div>
+          </div>
+          <div class="stat-card" onclick="openDocsModal()" style="cursor:pointer" title="Languages">
+            <div class="stat-icon" style="color:var(--indigo-lt)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </div>
+            <div class="stat-info-wrap">
+              <div class="stat-value">6 Langs</div>
+              <div class="stat-label">SDK Coverage</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rooms section -->
+    <section class="rooms-section">
+      <div class="rooms-container">
+
+        <!-- Quick Actions -->
+        <div class="quick-actions-strip">
+          <div class="qa-card" onclick="document.getElementById('createRoomBtn').click()">
+            <div class="qa-icon indigo">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </div>
+            <div>
+              <div class="qa-label">New Room</div>
+              <div class="qa-sub">Create a collaboration space</div>
+            </div>
+            <div class="qa-arrow">→</div>
+          </div>
+          <div class="qa-card" onclick="handleQuickSandboxFromStrip()">
+            <div class="qa-icon green">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            </div>
+            <div>
+              <div class="qa-label">Quick Sandbox</div>
+              <div class="qa-sub">Instant JS playground</div>
+            </div>
+            <div class="qa-arrow">→</div>
+          </div>
+          <div class="qa-card" onclick="document.getElementById('heroJoinBtn').click()">
+            <div class="qa-icon cyan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+            </div>
+            <div>
+              <div class="qa-label">Join by ID</div>
+              <div class="qa-sub">Enter room ID or invite link</div>
+            </div>
+            <div class="qa-arrow">→</div>
+          </div>
+          <div class="qa-card" onclick="openStatusModal()">
+            <div class="qa-icon purple">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            </div>
+            <div>
+              <div class="qa-label">System Status</div>
+              <div class="qa-sub">Check live service health</div>
+            </div>
+            <div class="qa-arrow">→</div>
+          </div>
+        </div>
+
+        <!-- Rooms bar -->
+        <div class="rooms-bar">
+          <div class="rooms-bar-left">
+            <div class="rooms-title-row">
+              <h2 class="rooms-heading">Collaboration Rooms</h2>
+              <span id="roomCount" class="room-count-badge">0</span>
+            </div>
+            <div class="rooms-filter-tabs">
+              <button id="tabPublicRooms" class="filter-tab active" data-filter="public">All Public</button>
+              <button id="tabMyRooms" class="filter-tab" data-filter="mine">My Rooms</button>
+            </div>
+          </div>
+          <div class="rooms-bar-right">
+            <div class="search-box">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              <input id="roomSearch" type="text" class="search-input" placeholder="Search rooms, languages..." autocomplete="off"/>
+            </div>
+            <button id="refreshRoomsBtn" class="icon-action" title="Refresh">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </button>
+            <button id="heroJoinBtn" class="btn-secondary">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+              Join by ID
+            </button>
+            <button id="quickSandboxBtn" class="btn-secondary" style="border-color:rgba(139,92,246,.3);color:#c084fc;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Quick Sandbox
+            </button>
+            <button id="createRoomBtn" class="btn-primary-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              New Room
+            </button>
+          </div>
+        </div>
+
+        <!-- Rooms grid -->
+        <div id="roomsGrid" class="rooms-grid">
+          <div class="grid-loading"><div class="spin-ring lg"></div><p>Loading rooms...</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dash Footer -->
+    <footer class="dash-footer">
+      <div class="dash-footer-inner">
+        <div class="footer-brand">
+          <div class="ds-logo-mark" style="width:26px;height:26px;border-radius:7px">
+            <svg width="13" height="13" viewBox="0 0 28 28" fill="none"><path d="M4 14L10 8L16 14L10 20L4 14Z" fill="#6366f1"/><path d="M12 14L18 8L24 14L18 20L12 14Z" fill="#8b5cf6" opacity="0.85"/></svg>
+          </div>
+          DevSync
+          <span class="footer-copy">© 2026</span>
+        </div>
+        <div class="footer-links">
+          <a href="#" class="footer-link">Privacy</a>
+          <a href="#" class="footer-link">Terms</a>
+          <a href="https://github.com/yourusername/devsync" target="_blank" class="footer-link">GitHub ↗</a>
+          <a href="/api/health" target="_blank" class="footer-link">API Status</a>
+          <a href="#" class="footer-link" onclick="openDocsModal();return false">Docs</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ══ WORKSPACE ══ -->
+  <div id="workspace" class="hidden">
+    <div class="ws-layout">
+
+      <!-- Sidebar -->
+      <aside class="ws-sidebar">
+        <div class="sb-block">
+          <div class="sb-block-title">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            Live Participants
+          </div>
+          <div id="participantsList" class="participants"></div>
+        </div>
+
+        <div class="sb-block">
+          <div class="sb-block-title">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            Language
+          </div>
+          <select id="languageSelect" class="lang-select">
+            <option value="javascript">⚡ JavaScript</option>
+            <option value="python">🐍 Python</option>
+            <option value="typescript">🔷 TypeScript</option>
+            <option value="java">☕ Java</option>
+            <option value="cpp">⚙️ C++</option>
+            <option value="go">🐹 Go</option>
+          </select>
+        </div>
+
+        <div class="sb-block">
+          <div class="sb-block-title">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            Room Info
+          </div>
+          <div class="room-info">
+            <div class="ri-item">
+              <span class="ri-key">Room ID</span>
+              <button id="copyRoomIdBtn" class="ri-val-btn" title="Copy full Room ID">
+                <span id="roomIdShort" class="ri-val mono">—</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat -->
+        <div class="sb-block sb-chat">
+          <div class="sb-block-title">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Room Chat
+          </div>
+          <div id="chatMessages" class="chat-msgs"></div>
+          <div class="chat-compose">
+            <input id="chatInput" class="chat-input" type="text" placeholder="Send a message..." maxlength="300" autocomplete="off"/>
+            <button id="chatSendBtn" class="chat-send-btn" aria-label="Send">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Editor -->
+      <div class="editor-area">
+        <!-- Toolbar -->
+        <div class="editor-toolbar">
+          <div class="tb-left">
+            <div class="sync-indicator">
+              <span id="syncDot" class="sync-dot sync"></span>
+              <span id="syncLabel" class="sync-label">Connecting...</span>
+            </div>
+          </div>
+          <div class="tb-right">
+            <button id="saveBtn" class="tb-action" title="Save snapshot (Ctrl+S)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              Save
+              <span class="tb-kbd">⌘S</span>
+            </button>
+            <button id="formatBtn" class="tb-action" title="Format code">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+              Format
+            </button>
+            <button id="stdinToggleBtn" class="tb-action" title="Toggle stdin">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              Stdin
+            </button>
+            <button id="historyBtn" class="tb-action" title="View run history" onclick="openHistoryPanel()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              History
+            </button>
+            <button id="aiBtn" class="tb-ai" title="AI code review">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              AI Review
+            </button>
+            <button id="runBtn" class="tb-run" title="Run code (Ctrl+Enter)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Run Code
+              <span class="tb-kbd">⌘↵</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Monaco Editor -->
+        <div id="monacoContainer" class="monaco-box"></div>
+
+        <!-- Stdin Panel -->
+        <div id="stdinPanel" class="stdin-panel hidden">
+          <div class="stdin-header">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+            Standard Input (stdin)
+            <button id="stdinClearBtn" class="stdin-clear-btn">Clear</button>
+          </div>
+          <textarea id="stdinInput" class="stdin-textarea" placeholder="Enter program input here (one line per value)..." rows="3" spellcheck="false"></textarea>
+        </div>
+
+        <!-- Output / AI Panel -->
+        <div id="bottomPanel" class="bottom-panel hidden">
+          <div class="bp-header">
+            <button id="bpOutputTab" class="bp-tab active">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              Output
+            </button>
+            <button id="bpAiTab" class="bp-tab">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              AI Review
+            </button>
+            <div class="bp-spacer"></div>
+            <div id="outputActions" class="bp-actions hidden">
+              <button id="aiDebugBtn" class="bp-action-btn hidden" style="border-color:rgba(168,85,247,.45);color:var(--purple-lt);background:rgba(168,85,247,.08);" title="Debug compilation/runtime error with AI">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M12 2V6"/><path d="M8 6H16"/><circle cx="8.5" cy="15.5" r="1.5"/><circle cx="15.5" cy="15.5" r="1.5"/><path d="M9 19h6"/></svg>
+                AI Debug
+              </button>
+              <button id="copyOutputBtn" class="bp-action-btn" title="Copy output">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                Copy
+              </button>
+              <button id="clearOutputBtn" class="bp-action-btn" title="Clear output">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                Clear
+              </button>
+            </div>
+            <div class="bp-drag" id="bpResizeHandle"></div>
+            <button id="bpClose" class="bp-close-btn" aria-label="Close">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div id="bpOutputContent" class="bp-body">
+            <div id="outputMeta" class="output-meta hidden"></div>
+            <pre id="outputPre" class="out-pre">// Run your code to see output here</pre>
+          </div>
+          <div id="bpAiContent" class="bp-body hidden">
+            <div id="aiReviewContent" class="ai-review-body">
+              <div class="ai-empty-state">
+                <div class="ai-empty-icon">🤖</div>
+                <p>Click <strong>AI Review</strong> to analyze your code with Gemini AI</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     MODALS
+══════════════════════════════════════════════════ -->
+
+<!-- Create Room -->
+<div id="modalOverlay" class="modal-overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <div class="modal-head-left">
+        <div class="modal-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+        <h3 id="modalTitle">Create New Room</h3>
+      </div>
+      <button id="closeModal" class="modal-close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <form id="createRoomForm" class="modal-body" novalidate>
+      <div class="form-group">
+        <label for="newRoomName" class="form-label">Room Name <span class="required">*</span></label>
+        <input id="newRoomName" type="text" class="form-input" placeholder="e.g. Algorithm Study Group" required maxlength="100" autocomplete="off"/>
+      </div>
+      <div class="form-group">
+        <label for="newRoomDesc" class="form-label">Description <span class="optional">(optional)</span></label>
+        <input id="newRoomDesc" type="text" class="form-input" placeholder="What are you building today?" maxlength="200" autocomplete="off"/>
+      </div>
+      <div class="form-row">
+        <div class="form-group flex-1">
+          <label for="newRoomLang" class="form-label">Language</label>
+          <select id="newRoomLang" class="form-select">
+            <option value="javascript">JavaScript</option>
+            <option value="python">Python</option>
+            <option value="typescript">TypeScript</option>
+            <option value="java">Java</option>
+            <option value="cpp">C++</option>
+            <option value="go">Go</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">&nbsp;</label>
+          <label class="form-check">
+            <input id="newRoomPublic" type="checkbox" checked/>
+            <span>Make public</span>
+          </label>
+        </div>
+      </div>
+      <div id="createRoomErr" class="form-error hidden"></div>
+      <div class="modal-foot">
+        <button type="button" id="cancelModal" class="btn-ghost-sm">Cancel</button>
+        <button type="submit" id="createRoomSubmit" class="btn-primary-sm">
+          <span class="btn-label">Create Room</span>
+          <div class="btn-spin hidden"><div class="spin-ring sm"></div></div>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Join by ID -->
+<div id="joinModalOverlay" class="modal-overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="joinModalTitle">
+    <div class="modal-head">
+      <div class="modal-head-left">
+        <div class="modal-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg></div>
+        <h3 id="joinModalTitle">Join Room</h3>
+      </div>
+      <button id="closeJoinModal" class="modal-close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label for="joinRoomId" class="form-label">Room ID or Invite URL</label>
+        <input id="joinRoomId" type="text" class="form-input" placeholder="Paste room ID or full invite URL..." autocomplete="off"/>
+        <span class="form-hint">You can paste a full invite URL — DevSync will extract the token automatically.</span>
+      </div>
+      <div id="joinRoomErr" class="form-error hidden"></div>
+      <div class="modal-foot">
+        <button type="button" id="cancelJoinModal" class="btn-ghost-sm">Cancel</button>
+        <button id="joinRoomSubmit" class="btn-primary-sm">
+          <span class="btn-label">Join Room</span>
+          <div class="btn-spin hidden"><div class="spin-ring sm"></div></div>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- System Status -->
+<div id="statusModalOverlay" class="modal-overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="statusModalTitle">
+    <div class="modal-head">
+      <div class="modal-head-left">
+        <div class="modal-icon" style="color:#22d3ee;border-color:rgba(6,182,212,.25);background:rgba(6,182,212,.08)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </div>
+        <h3 id="statusModalTitle">System Health</h3>
+      </div>
+      <button id="closeStatusModal" class="modal-close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="status-grid">
+        <div class="status-item"><span class="status-label">Database (Supabase)</span><span id="statusDb" class="status-value loading">Checking...</span></div>
+        <div class="status-item"><span class="status-label">API Server (Express)</span><span id="statusApi" class="status-value loading">Checking...</span></div>
+        <div class="status-item"><span class="status-label">Real-Time Sync (Socket.io)</span><span id="statusSocket" class="status-value loading">Checking...</span></div>
+        <div class="status-item"><span class="status-label">AI Reviewer (Gemini)</span><span id="statusAi" class="status-value loading">Checking...</span></div>
+        <div class="status-item"><span class="status-label">Code Execution (Judge0)</span><span id="statusJudge" class="status-value loading">Checking...</span></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="refreshStatusBtn" class="btn-primary-sm">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Refresh
+        </button>
+        <button type="button" id="closeStatusModalBtn" class="btn-ghost-sm">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Docs & Help -->
+<div id="docsModalOverlay" class="modal-overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="docsModalTitle" style="max-width:580px">
+    <div class="modal-head">
+      <div class="modal-head-left">
+        <div class="modal-icon" style="color:#a5b4fc">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </div>
+        <h3 id="docsModalTitle">Docs &amp; Help</h3>
+      </div>
+      <button id="closeDocsModal" class="modal-close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="modal-body" style="max-height:440px;overflow-y:auto">
+      <h4 style="color:var(--text);font-size:14.5px;margin-bottom:8px;margin-top:0;font-weight:700">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--amber);margin-right:6px;vertical-align:-2px"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A5 5 0 0 0 8 8c0 1 .3 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/></svg>
+        What is DevSync?
+      </h4>
+      <p style="font-size:13.5px;color:var(--muted);line-height:1.7;margin-bottom:20px">A real-time collaborative IDE. Multiple developers join the same room and see each other's cursors, run code in sandboxed containers, get AI feedback, and chat — all in one place.</p>
+ 
+      <h4 style="color:var(--text);font-size:14.5px;margin-bottom:8px;font-weight:700">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--indigo-lt);margin-right:6px;vertical-align:-2px"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><line x1="6" y1="8" x2="6.01" y2="8"/><line x1="10" y1="8" x2="10.01" y2="8"/><line x1="14" y1="8" x2="14.01" y2="8"/><line x1="18" y1="8" x2="18.01" y2="8"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="10" y1="12" x2="10.01" y2="12"/><line x1="14" y1="12" x2="14.01" y2="12"/><line x1="18" y1="12" x2="18.01" y2="12"/><line x1="7" y1="16" x2="17" y2="16"/></svg>
+        Keyboard Shortcuts
+      </h4>
+      <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:20px">
+        <div style="display:flex;justify-content:space-between;font-size:13px;padding:9px 14px;background:var(--surface2);border-radius:8px;border:1px solid var(--border)">
+          <span style="color:var(--muted)">Run code</span>
+          <div style="display:flex;gap:4px"><span class="mono-badge">Ctrl</span><span class="mono-badge">Enter</span></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;padding:9px 14px;background:var(--surface2);border-radius:8px;border:1px solid var(--border)">
+          <span style="color:var(--muted)">Save snapshot</span>
+          <div style="display:flex;gap:4px"><span class="mono-badge">Ctrl</span><span class="mono-badge">S</span></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;padding:9px 14px;background:var(--surface2);border-radius:8px;border:1px solid var(--border)">
+          <span style="color:var(--muted)">Close modals</span>
+          <span class="mono-badge">Escape</span>
+        </div>
+      </div>
+ 
+      <h4 style="color:var(--text);font-size:14.5px;margin-bottom:8px;font-weight:700">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--cyan-lt);margin-right:6px;vertical-align:-2px"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        Languages
+      </h4>
+      <p style="font-size:13.5px;color:var(--muted);line-height:1.7;margin-bottom:20px">JavaScript · Python · TypeScript · Java · C++ · Go — all executed in secure Judge0 CE sandboxes with stdout, stderr, and execution time tracking.</p>
+ 
+      <h4 style="color:var(--text);font-size:14.5px;margin-bottom:8px;font-weight:700">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--purple-lt);margin-right:6px;vertical-align:-2px"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        Invite System
+      </h4>
+      <p style="font-size:13.5px;color:var(--muted);line-height:1.7">Click "Copy Invite" in the workspace header to generate a secure token-based invite link. Links expire in 24 hours and have a 10-use limit. Recipients click the link and get auto-added to the room after signing in.</p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" id="closeDocsModalBtn" class="btn-ghost-sm">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Zone -->
+<div id="toastZone" class="toast-zone" aria-live="polite"></div>
+
+<!-- Critical auth UI bootstrap (runs before heavy app.js) -->
+<script>
+  window.switchTab = function(tab) {
+    var isLogin = tab === 'login';
+    var lf = document.getElementById('loginForm');
+    var rf = document.getElementById('registerForm');
+    var tl = document.getElementById('tabLogin');
+    var tr = document.getElementById('tabRegister');
+    if (lf) lf.classList.toggle('hidden', !isLogin);
+    if (rf) rf.classList.toggle('hidden', isLogin);
+    if (tl) tl.classList.toggle('active', isLogin);
+    if (tr) tr.classList.toggle('active', !isLogin);
+    ['loginError', 'registerError'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+  };
+
+  function showLoginPanelEarly() {
+    var ls = document.getElementById('loadingScreen');
+    var auth = document.getElementById('authOverlay');
+    if (ls) ls.classList.add('hidden');
+    if (auth) auth.classList.remove('hidden');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', showLoginPanelEarly);
+  } else {
+    showLoginPanelEarly();
+  }
+</script>
+
+<!-- Scripts: editor.js MUST load before Monaco loader (loader hijacks later scripts) -->
+<script src="/socket.io/socket.io.js"></script>
+<script src="app.js?v=1.0.10"></script>
+<script src="editor.js?v=1.0.10"></script>
+<script src="/vs/loader.js"></script>
+<script>
+  // Emergency fallback: if loading screen is STILL visible after 3 seconds
+  // (before app.js safety net), force-show auth overlay
+  (function() {
+    var t = setTimeout(function() {
+      var ls = document.getElementById('loadingScreen');
+      var auth = document.getElementById('authOverlay');
+      if (ls && auth && !ls.classList.contains('hidden')) {
+        console.warn('[Emergency] Loading screen forcibly removed after 3s');
+        ls.classList.add('hidden');
+        auth.classList.remove('hidden');
+      }
+    }, 3000);
+    // Allow app.js to cancel this if it boots successfully
+    window.__emergencyTimer = t;
+  })();
+</script>
+<script>
+  // Quick sandbox trigger from strip card
+  function handleQuickSandboxFromStrip() {
+    const btn = document.getElementById('quickSandboxBtn');
+    if (btn) btn.click();
+  }
+</script>
+</body>
+</html>
