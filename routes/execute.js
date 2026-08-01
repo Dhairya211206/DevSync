@@ -1,49 +1,18 @@
 const express = require('express');
-const { exec } = require('child_process');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const util = require('util');
 const authenticate = require('../middleware/authenticate');
 const pool = require('../db/pool');
 
-const execPromise = util.promisify(exec);
 const router = express.Router();
 
-// Auto-detect if Docker is available
-let IS_DOCKER_AVAILABLE = false;
-exec('docker ps', (err) => {
-  if (!err) {
-    IS_DOCKER_AVAILABLE = true;
-    console.log('🐳 [execute] Local Docker daemon detected. Docker sandbox execution enabled.');
-  } else {
-    console.log('🐳 [execute] Local Docker daemon not detected. Using Judge0 CE / Native fallback.');
-  }
-});
+const MAX_OUTPUT = 512 * 1024;
+const DEFAULT_TIMEOUT_MS = parseInt(process.env.EXEC_TIMEOUT_MS || '10000', 10);
+const SANDBOX_DIR = path.join(__dirname, '..', 'temp_sandbox');
 
-/* ─── Judge0 Configuration ─────────────────────────────────────────
-   Uses the free public Judge0 CE instance by default.
-   Set JUDGE0_API_KEY in .env for RapidAPI-hosted Judge0 (higher limits).
- ────────────────────────────────────────────────────────────────────── */
-const JUDGE0_HOST    = process.env.JUDGE0_HOST    || 'judge0-ce.p.rapidapi.com';
-const JUDGE0_API_KEY = process.env.JUDGE0_API_KEY || null;
-
-// Language IDs from Judge0 CE
-const JUDGE0_LANG_IDS = {
-  javascript: 63,  // Node.js 12.14.0
-  python:     71,  // Python 3.8.1
-  typescript: 74,  // TypeScript 3.7.4
-  java:       62,  // Java (OpenJDK 13.0.1)
-  cpp:        54,  // C++ (GCC 9.2.0)
-  go:         60,  // Go 1.13.5
-};
-
-// Native executors — JS/Python/TS fallback when Judge0 is down
-const NATIVE_EXECUTORS = {
-  javascript: (file) => `node "${file}"`,
-  python:     (file) => `python "${file}"`,
-  typescript: (file) => `npx --yes ts-node "${file}"`,
-};
+console.log('⚡ [execute] Local child-process execution enabled');
 
 const LANGUAGE_CONFIG = {
   javascript: { file: 'main.js' },
@@ -54,210 +23,184 @@ const LANGUAGE_CONFIG = {
   go:         { file: 'main.go' },
 };
 
-/* ─── Local Docker Sandbox Execution ────────────────────────────── */
-async function executeWithDocker(code, language, stdin = '', timeoutSec = 10) {
-  const config = LANGUAGE_CONFIG[language];
-  if (!config) throw new Error(`Unsupported language for Docker: ${language}`);
-
-  // Create temporary sandbox directory under backend root to guarantee write access
-  const workspaceTempDir = path.join(__dirname, '..', 'temp_sandbox');
-  if (!fs.existsSync(workspaceTempDir)) {
-    fs.mkdirSync(workspaceTempDir, { recursive: true });
-  }
-
-  const tmpDir = fs.mkdtempSync(path.join(workspaceTempDir, 'ds-'));
-  const hostPath = path.resolve(tmpDir);
-
-  try {
-    fs.writeFileSync(path.join(tmpDir, config.file), code, 'utf8');
-    fs.writeFileSync(path.join(tmpDir, 'input.txt'), stdin || '', 'utf8');
-
-    const DOCKER_CONFIGS = {
-      javascript: { image: 'node:18-alpine', run: 'node main.js' },
-      python:     { image: 'python:3.10-alpine', run: 'python main.py' },
-      typescript: { image: 'node:18-alpine', run: 'npx -y ts-node main.ts' },
-      java:       { image: 'openjdk:17-alpine', run: 'javac Main.java && java Main' },
-      cpp:        { image: 'gcc:13', run: 'g++ -O3 -o main main.cpp && ./main' },
-      go:         { image: 'golang:1.20-alpine', run: 'go run main.go' },
-    };
-
-    const dockerCfg = DOCKER_CONFIGS[language];
-    if (!dockerCfg) throw new Error(`No Docker config for: ${language}`);
-
-    let dockerVolume = hostPath;
-    if (os.platform() === 'win32') {
-      // Translate C:\path\to\dir to //c/path/to/dir for Docker volume syntax
-      dockerVolume = hostPath.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (match, drive) => `//${drive.toLowerCase()}`);
-    }
-
-    const runCmd = `timeout ${timeoutSec} ${dockerCfg.run} < input.txt`;
-    const dockerCmd = `docker run --rm --memory="128m" --cpus="0.5" --network=none -v "${dockerVolume}:/sandbox:ro" -w /sandbox ${dockerCfg.image} sh -c "${runCmd}"`;
-
-    const startTime = Date.now();
-    const { stdout, stderr } = await execPromise(dockerCmd, { maxBuffer: 2 * 1024 * 1024 });
-    const elapsed = Date.now() - startTime;
-
-    return {
-      output: stdout || '',
-      error: stderr || '',
-      time: elapsed,
-      sandboxed: true,
-      method: 'docker',
-    };
-  } catch (err) {
-    const hasStderr = err.stderr || '';
-    const hasStdout = err.stdout || '';
-    const isTimeout = err.message && (err.message.includes('timeout') || err.code === 124);
-    let errorText = hasStderr || err.message;
-    if (isTimeout) {
-      errorText = `⏱ Time Limit Exceeded (>${timeoutSec}s)`;
-    }
-
-    return {
-      output: hasStdout,
-      error: errorText,
-      time: null,
-      sandboxed: true,
-      method: 'docker',
-    };
-  } finally {
-    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
-  }
+function getPythonCommand() {
+  if (process.env.PYTHON_PATH) return process.env.PYTHON_PATH;
+  return process.platform === 'win32' ? 'python' : 'python3';
 }
 
-/* ─── Judge0 execution ──────────────────────────────────────────── */
-async function executeWithJudge0(code, language, stdin = '', timeoutSec = 10) {
-  const langId = JUDGE0_LANG_IDS[language];
-  if (!langId) throw new Error(`Unsupported language for Judge0: ${language}`);
-
-  const body = {
-    source_code:     Buffer.from(code).toString('base64'),
-    language_id:     langId,
-    stdin:           Buffer.from(stdin || '').toString('base64'),
-    cpu_time_limit:  timeoutSec,
-    wall_time_limit: timeoutSec + 5,
-    memory_limit:    128000,
-    base64_encoded:  true,
-  };
-
-  const useRapid = !!JUDGE0_API_KEY;
-  const baseUrl  = useRapid ? `https://${JUDGE0_HOST}` : 'https://ce.judge0.com';
-
-  const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
-  if (useRapid) {
-    headers['X-RapidAPI-Key']  = JUDGE0_API_KEY;
-    headers['X-RapidAPI-Host'] = JUDGE0_HOST;
+function createSandboxDir() {
+  if (!fs.existsSync(SANDBOX_DIR)) {
+    fs.mkdirSync(SANDBOX_DIR, { recursive: true });
   }
-
-  const url = `${baseUrl}/submissions?base64_encoded=true&wait=true&fields=status,stdout,stderr,compile_output,time,memory`;
-  const resp = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(body) }, 30000);
-
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Judge0 error (${resp.status}): ${text.slice(0, 200)}`);
-  }
-
-  const result = await resp.json();
-  const decode = (b64) => b64 ? Buffer.from(b64, 'base64').toString('utf8') : '';
-
-  const stdout  = decode(result.stdout);
-  const stderr  = decode(result.stderr);
-  const compile = decode(result.compile_output);
-  const statusId = result.status?.id;
-
-  let error = '';
-  if (statusId === 5)      error = `⏱ Time Limit Exceeded (>${timeoutSec}s)`;
-  else if (statusId === 6) error = compile || stderr || 'Compilation error';
-  else if (compile)        error = compile;
-  else if (stderr)         error = stderr;
-
-  return {
-    output:    stdout,
-    error,
-    time:      result.time ? parseFloat(result.time) * 1000 : null,
-    memory:    result.memory,
-    sandboxed: true,
-  };
+  return fs.mkdtempSync(path.join(SANDBOX_DIR, 'ds-'));
 }
 
-/* ─── Native fallback (JS/Python/TS only) ──────────────────────── */
-function executeNative(code, language, stdin = '', timeout = 10000) {
+function runCommand(command, args, options = {}) {
+  const {
+    cwd,
+    stdin = '',
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    shell = false,
+    env = {},
+  } = options;
+
   return new Promise((resolve) => {
-    const config = LANGUAGE_CONFIG[language] || LANGUAGE_CONFIG.javascript;
-    let tmpDir;
-    try {
-      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-'));
-      fs.writeFileSync(path.join(tmpDir, config.file), code, 'utf8');
-    } catch (e) {
-      return resolve({ output: '', error: 'Failed to write temp file: ' + e.message, sandboxed: false });
-    }
+    const start = Date.now();
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
 
-    const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {} };
-    const nativeBuilder = NATIVE_EXECUTORS[language];
-    if (!nativeBuilder) {
-      cleanup();
-      return resolve({ output: '', error: 'Native execution not supported for ' + language, sandboxed: false });
-    }
-
-    const cmd = nativeBuilder(path.join(tmpDir, config.file));
-    const child = exec(cmd, { timeout, maxBuffer: 2 * 1024 * 1024, cwd: tmpDir }, (err, stdout, stderr) => {
-      cleanup();
-      if (err && !stdout) return resolve({ output: '', error: stderr || err.message, sandboxed: false });
-      resolve({ output: stdout || '', error: stderr || '', sandboxed: false });
+    const child = spawn(command, args, {
+      cwd,
+      shell,
+      windowsHide: true,
+      env: { ...process.env, ...env },
     });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill('SIGKILL'); } catch (_) {}
+    }, timeoutMs);
+
+    const append = (chunk, target) => {
+      const text = chunk.toString();
+      if (target === 'out') {
+        stdout += text;
+        if (stdout.length > MAX_OUTPUT) {
+          stdout = stdout.slice(0, MAX_OUTPUT) + '\n[output truncated]';
+          try { child.kill('SIGKILL'); } catch (_) {}
+        }
+      } else {
+        stderr += text;
+        if (stderr.length > MAX_OUTPUT) {
+          stderr = stderr.slice(0, MAX_OUTPUT) + '\n[stderr truncated]';
+        }
+      }
+    };
+
+    child.stdout?.on('data', (d) => append(d, 'out'));
+    child.stderr?.on('data', (d) => append(d, 'err'));
 
     if (stdin && child.stdin) {
       child.stdin.write(stdin);
       child.stdin.end();
+    } else if (child.stdin) {
+      child.stdin.end();
     }
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({
+        output: stdout,
+        error: err.code === 'ENOENT'
+          ? `Runtime not found: ${command}. Install it and ensure it is on your PATH.`
+          : err.message,
+        time: Date.now() - start,
+        method: 'local',
+        sandboxed: false,
+      });
+    });
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const elapsed = Date.now() - start;
+
+      if (timedOut) {
+        return resolve({
+          output: stdout,
+          error: `⏱ Time Limit Exceeded (>${Math.round(timeoutMs / 1000)}s)`,
+          time: elapsed,
+          method: 'local',
+          sandboxed: false,
+        });
+      }
+
+      let error = '';
+      if (code !== 0) {
+        error = stderr.trim() || `Process exited with code ${code}`;
+      } else if (stderr.trim()) {
+        error = stderr;
+      }
+
+      resolve({
+        output: stdout,
+        error,
+        time: elapsed,
+        method: 'local',
+        sandboxed: false,
+      });
+    });
   });
 }
 
-function fetchWithTimeout(url, options, ms) {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), ms);
-  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
+async function executeJavascript(tmpDir, config, stdin, timeoutMs) {
+  const file = path.join(tmpDir, config.file);
+  return runCommand('node', [file], { cwd: tmpDir, stdin, timeoutMs });
 }
 
-async function executeCode(code, language, stdin = '', timeout = 10000) {
-  const timeoutSec = Math.max(2, Math.floor(timeout / 1000));
+async function executePython(tmpDir, config, stdin, timeoutMs) {
+  const file = path.join(tmpDir, config.file);
+  return runCommand(getPythonCommand(), [file], { cwd: tmpDir, stdin, timeoutMs });
+}
 
-  // 1. Try local Docker sandbox if available
-  if (IS_DOCKER_AVAILABLE) {
-    try {
-      return await executeWithDocker(code, language, stdin, timeoutSec);
-    } catch (dockerErr) {
-      console.warn('[execute] Local Docker sandbox run failed:', dockerErr.message);
-    }
-  }
+async function executeTypescript(tmpDir, config, stdin, timeoutMs) {
+  const file = config.file;
+  return runCommand('npx', ['--yes', 'ts-node', file], {
+    cwd: tmpDir,
+    stdin,
+    timeoutMs,
+    shell: true,
+  });
+}
 
-  // 2. Try Judge0 cloud sandbox
+async function executeJava(tmpDir, config, stdin, timeoutMs) {
+  const compile = await runCommand('javac', [config.file], {
+    cwd: tmpDir,
+    timeoutMs: Math.min(timeoutMs, 15000),
+  });
+  if (compile.error && !compile.output) return compile;
+
+  return runCommand('java', ['Main'], { cwd: tmpDir, stdin, timeoutMs });
+}
+
+async function executeCpp(tmpDir, config, stdin, timeoutMs) {
+  const outName = process.platform === 'win32' ? 'main.exe' : 'main';
+  const compile = await runCommand('g++', ['-O2', '-o', outName, config.file], {
+    cwd: tmpDir,
+    timeoutMs: Math.min(timeoutMs, 15000),
+  });
+  if (compile.error && !compile.output) return compile;
+
+  return runCommand(path.join(tmpDir, outName), [], { cwd: tmpDir, stdin, timeoutMs });
+}
+
+async function executeGo(tmpDir, config, stdin, timeoutMs) {
+  return runCommand('go', ['run', config.file], { cwd: tmpDir, stdin, timeoutMs });
+}
+
+const LOCAL_EXECUTORS = {
+  javascript: executeJavascript,
+  python:     executePython,
+  typescript: executeTypescript,
+  java:       executeJava,
+  cpp:        executeCpp,
+  go:         executeGo,
+};
+
+async function executeLocally(code, language, stdin = '', timeoutMs = DEFAULT_TIMEOUT_MS) {
+  const config = LANGUAGE_CONFIG[language];
+  if (!config) throw new Error(`Unsupported language: ${language}`);
+
+  const executor = LOCAL_EXECUTORS[language];
+  if (!executor) throw new Error(`No local executor for: ${language}`);
+
+  const tmpDir = createSandboxDir();
+
   try {
-    return await executeWithJudge0(code, language, stdin, timeoutSec);
-  } catch (judge0Err) {
-    console.warn('[execute] Judge0 unavailable:', judge0Err.message);
-
-    // 3. Try Native fallback
-    if (NATIVE_EXECUTORS[language]) {
-      console.log('[execute] Falling back to native executor for', language);
-      return await executeNative(code, language, stdin, timeout);
-    }
-
-    return {
-      output: '',
-      error: [
-        `⚠ Code execution sandbox is temporarily unavailable.`,
-        ``,
-        `For ${language}, we require either:`,
-        `  • A running local Docker daemon (automatically detected)`,
-        `  • A Judge0 API endpoint connected`,
-        ``,
-        `Details:`,
-        `  • Docker detected: ${IS_DOCKER_AVAILABLE ? 'Yes (execution failed)' : 'No'}`,
-        `  • Judge0 status: ${judge0Err.message}`,
-      ].join('\n'),
-      sandboxed: false,
-    };
+    fs.writeFileSync(path.join(tmpDir, config.file), code, 'utf8');
+    return await executor(tmpDir, config, stdin || '', timeoutMs);
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
   }
 }
 
@@ -281,11 +224,9 @@ router.post('/', authenticate, async (req, res) => {
 
   const startTime = Date.now();
   try {
-    const result = await executeCode(code, lang, stdin || '');
+    const result = await executeLocally(code, lang, stdin || '');
     const executionTime = result.time != null ? Math.round(result.time) : (Date.now() - startTime);
 
-    // Save to code_history if user is in a room
-    // This is how users can go back to any previous run
     if (roomId) {
       pool.query(
         `INSERT INTO code_history (room_id, user_id, code, language, output, has_error, exec_time)
@@ -307,6 +248,7 @@ router.post('/', authenticate, async (req, res) => {
       error:         result.error  || '',
       executionTime,
       sandboxed:     result.sandboxed,
+      method:        result.method || 'local',
       language:      lang,
     });
   } catch (err) {

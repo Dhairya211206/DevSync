@@ -99,7 +99,7 @@ CREATE INDEX idx_invites_room  ON room_invites(room_id);
 `;
 
 async function migrate() {
-  console.log('⚠️  Running DevSync database migration...\n');
+  console.log('⚠️  Running VolatileShell database migration...\n');
   try {
     await pool.query(SQL);
     console.log('✅ All tables created!\n');

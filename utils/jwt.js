@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'devsync_super_secret_jwt_key_change_in_prod';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'devsync_refresh_secret_change_in_prod';
+const JWT_SECRET = process.env.JWT_SECRET || 'volatileshell_super_secret_jwt_key_change_in_prod';
+const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'volatileshell_refresh_secret_change_in_prod';
 
 const crypto = require('crypto');
 

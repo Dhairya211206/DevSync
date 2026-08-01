@@ -10,6 +10,8 @@ const path = require('path');
 const rateLimit = require('express-rate-limit');
 const { verifyAccessToken } = require('./utils/jwt');
 const pool = require('./db/pool');
+const redis = require('./utils/redis');
+
 
 // ─── App Setup ──────────────────────────────────────────────────
 const SERVER_START = Date.now(); // track uptime
@@ -44,6 +46,14 @@ const io = new Server(server, {
   pingTimeout: 60000,
   pingInterval: 25000,
 });
+
+// Bind Socket.io adapter to Redis if configured
+const adapter = redis.getSocketAdapter();
+if (adapter) {
+  io.adapter(adapter);
+  console.log('📡 WebSocket: Socket.io Redis adapter bound');
+}
+
 
 // ─── Middleware ──────────────────────────────────────────────────
 app.use(helmet({
@@ -112,19 +122,15 @@ app.get('/api/health', async (req, res) => {
   const uptimeSec = Math.floor((Date.now() - SERVER_START) / 1000);
   const uptimeStr = `${Math.floor(uptimeSec / 3600)}h ${Math.floor((uptimeSec % 3600) / 60)}m ${uptimeSec % 60}s`;
 
-  // Count active rooms and total online users
-  let activeRooms = 0;
-  let onlineUsers = 0;
-  for (const [, room] of activeRooms_map) {
-    activeRooms++;
-    onlineUsers += room.participants.size;
-  }
-
   try {
     const dbStart = Date.now();
     const result = await pool.query('SELECT NOW() as time, COUNT(*) FROM rooms');
     const dbLatencyMs = Date.now() - dbStart;
     const totalRooms = parseInt(result.rows[0].count);
+
+    // Fetch realtime stats from redis helper
+    const activeRooms = await redis.getActiveRoomCount();
+    const onlineUsers = await redis.getOnlineUserCount();
 
     res.json({
       status: 'ok',
@@ -133,6 +139,10 @@ app.get('/api/health', async (req, res) => {
         status: 'connected',
         latencyMs: dbLatencyMs,
         totalRooms,
+      },
+      redis: {
+        enabled: redis.isRedisEnabled(),
+        status: redis.isRedisEnabled() ? 'connected' : 'disabled',
       },
       realtime: {
         activeRooms,
@@ -145,6 +155,10 @@ app.get('/api/health', async (req, res) => {
     res.status(503).json({
       status: 'error',
       db: { status: 'disconnected', error: err.message },
+      redis: {
+        enabled: redis.isRedisEnabled(),
+        status: redis.isRedisEnabled() ? 'connected' : 'disabled',
+      },
       uptime: uptimeStr,
       timestamp: new Date().toISOString(),
     });
@@ -155,15 +169,38 @@ app.get('/api/health', async (req, res) => {
 app.get('/{*path}', (req, res) => {
   const indexPath = path.join(__dirname, 'public', 'index.html');
   res.sendFile(indexPath, (err) => {
-    if (err) res.status(200).send('DevSync API Server Running');
+    if (err) res.status(200).send('VolatileShell API Server Running');
+  });
+});
+
+// ─── Global Error Middleware ──────────────────────────────────────
+app.use((err, req, res, next) => {
+  console.error('Unhandled API Error:', err.stack || err.message);
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).json({
+    error: err.message || 'Internal Server Error',
   });
 });
 
 // ─── Socket.io: Real-Time Collaboration ────────────────────────
-// Active rooms: Map<roomId, { participants: Map<socketId, userInfo>, code: string, language: string }>
-const activeRooms = new Map();
-// Alias so the health endpoint can reference it (named activeRooms_map)
-const activeRooms_map = activeRooms;
+// Active auto-save timers per room (node local)
+const saveTimers = new Map(); // roomId -> Timeout
+
+// ─── [BENCH] Benchmarking Instrumentation ─────────────────────────
+// Toggle: set to true to bypass debounce and write on EVERY code_change
+const BENCH_NO_DEBOUNCE = false; // [BENCH] flip to true for no-debounce test
+let _benchWriteCount = 0;        // [BENCH] total PG writes since last log
+if (process.env.NODE_ENV !== 'test') {
+  const benchInterval = setInterval(() => {
+    if (_benchWriteCount > 0) {
+      console.log(`[BENCH] PostgreSQL writes in last 10s: ${_benchWriteCount}`);
+      _benchWriteCount = 0;
+    }
+  }, 10000); // [BENCH] log every 10 seconds
+  if (benchInterval.unref) benchInterval.unref();
+}
+// ─── End [BENCH] ──────────────────────────────────────────────────
+
 
 // Socket auth middleware
 io.use((socket, next) => {
@@ -204,24 +241,26 @@ io.on('connection', (socket) => {
 
       socket.join(roomId);
 
-      // Initialize room in memory if not exists
-      if (!activeRooms.has(roomId)) {
-        activeRooms.set(roomId, {
+      // Initialize room in cache if not exists
+      const roomExists = await redis.hasRoom(roomId);
+      if (!roomExists) {
+        await redis.setRoomState(roomId, {
           code: room.code_snapshot || '',
           language: room.language || 'javascript',
-          participants: new Map(),
           version: 0,
+          wbHistory: [],
         });
       }
 
-      const roomState = activeRooms.get(roomId);
-      roomState.participants.set(socket.id, {
+      const participantInfo = {
         userId:   socket.user.id,
         username: socket.user.username,
         socketId: socket.id,
         cursor:   null,
         joinedAt: new Date().toISOString(),
-      });
+      };
+
+      await redis.addParticipant(roomId, socket.id, participantInfo);
       socket.currentRoom = roomId;
 
       // Track in DB (upsert)
@@ -230,13 +269,17 @@ io.on('connection', (socket) => {
         [roomId, socket.user.id]
       );
 
+      // Fetch state and active participants
+      const roomState = await redis.getRoomState(roomId);
+      const participants = await redis.getParticipants(roomId);
+
       // Send current state to joining user
       socket.emit('room_state', {
         roomId,
         code:         roomState.code,
         language:     roomState.language,
         version:      roomState.version || 0,
-        participants: Array.from(roomState.participants.values()),
+        participants,
         wbHistory:    roomState.wbHistory || [],
       });
 
@@ -247,7 +290,7 @@ io.on('connection', (socket) => {
         socketId: socket.id,
       });
 
-      console.log(`👥 ${socket.user.username} joined room ${roomId} (${roomState.participants.size} total)`);
+      console.log(`👥 ${socket.user.username} joined room ${roomId} (${participants.length} total)`);
     } catch (err) {
       console.error('Join room error:', err.message);
       socket.emit('error', { message: 'Failed to join room' });
@@ -255,47 +298,86 @@ io.on('connection', (socket) => {
   });
 
   // ── Code Change ──
-  socket.on('code_change', ({ roomId, code, version }) => {
-    if (!roomId || !activeRooms.has(roomId)) return;
-    const roomState = activeRooms.get(roomId);
+  socket.on('code_change', async ({ roomId, code, version, _sentAt }) => { // [BENCH] added _sentAt
+    if (!roomId) return;
+    try {
+      const roomState = await redis.getRoomState(roomId);
+      if (!roomState) return;
 
-    // If client's version is older than server's version, we reject it and force a resync
-    if (version !== undefined && version < (roomState.version || 0)) {
-      socket.emit('code_update', {
-        code:      roomState.code,
-        version:   roomState.version || 0,
-        forceSync: true,
-        senderId:  'server'
+      // If client's version is older than server's version, we reject it and force a resync
+      if (version !== undefined && version < (roomState.version || 0)) {
+        socket.emit('code_update', {
+          code:      roomState.code,
+          version:   roomState.version || 0,
+          forceSync: true,
+          senderId:  'server'
+        });
+        return;
+      }
+
+      roomState.code = code;
+      roomState.version = Math.max((roomState.version || 0) + 1, version || 0);
+      roomState.lastChange = Date.now();
+
+      await redis.setRoomState(roomId, roomState);
+      await redis.scheduleAutoSave(roomId);
+
+      socket.to(roomId).emit('code_update', {
+        code,
+        version:  roomState.version,
+        senderId: socket.id,
+        _sentAt,  // [BENCH] pass through for client-side latency measurement
       });
-      return;
+
+      // [BENCH] ── No-debounce mode: write immediately on every change ──
+      if (BENCH_NO_DEBOUNCE) {
+        try {
+          await pool.query('UPDATE rooms SET code_snapshot = $1, updated_at = NOW() WHERE id = $2', [code, roomId]);
+          await redis.clearPendingAutoSave(roomId);
+          _benchWriteCount++; // [BENCH]
+        } catch (err) {
+          console.error('Auto-save error:', err.message);
+        }
+      } else {
+        // Debounced auto-save: schedule a save 3s after last change
+        if (saveTimers.has(roomId)) {
+          clearTimeout(saveTimers.get(roomId));
+        }
+        const timer = setTimeout(async () => {
+          saveTimers.delete(roomId);
+          try {
+            const currentRoom = await redis.getRoomState(roomId);
+            if (currentRoom && currentRoom.code !== undefined) {
+              await pool.query('UPDATE rooms SET code_snapshot = $1, updated_at = NOW() WHERE id = $2', [currentRoom.code, roomId]);
+              await redis.clearPendingAutoSave(roomId);
+              _benchWriteCount++; // [BENCH]
+            }
+          } catch (err) {
+            console.error('Auto-save error:', err.message);
+          }
+        }, 3000);
+        saveTimers.set(roomId, timer);
+      }
+    } catch (err) {
+      console.error('Code change error:', err.message);
     }
-
-    roomState.code = code;
-    roomState.version = Math.max((roomState.version || 0) + 1, version || 0);
-    roomState.lastChange = Date.now();
-
-    socket.to(roomId).emit('code_update', {
-      code,
-      version:  roomState.version,
-      senderId: socket.id
-    });
-
-    // Debounced auto-save: schedule a save 3s after last change
-    clearTimeout(roomState._saveTimer);
-    roomState._saveTimer = setTimeout(() => {
-      pool.query('UPDATE rooms SET code_snapshot = $1, updated_at = NOW() WHERE id = $2', [code, roomId])
-        .catch(err => console.error('Auto-save error:', err.message));
-    }, 3000);
   });
 
   // ── Language Change ──
-  socket.on('language_change', ({ roomId, language }) => {
-    if (!roomId || !activeRooms.has(roomId)) return;
-    const roomState = activeRooms.get(roomId);
-    roomState.language = language;
-    socket.to(roomId).emit('language_update', { language, senderId: socket.id });
-    pool.query('UPDATE rooms SET language = $1, updated_at = NOW() WHERE id = $2', [language, roomId])
-      .catch(() => {});
+  socket.on('language_change', async ({ roomId, language }) => {
+    if (!roomId) return;
+    try {
+      const roomState = await redis.getRoomState(roomId);
+      if (!roomState) return;
+      roomState.language = language;
+      await redis.setRoomState(roomId, roomState);
+
+      socket.to(roomId).emit('language_update', { language, senderId: socket.id });
+      await pool.query('UPDATE rooms SET language = $1, updated_at = NOW() WHERE id = $2', [language, roomId])
+        .catch(() => {});
+    } catch (err) {
+      console.error('Language change error:', err.message);
+    }
   });
 
   // ── Cursor Position ──
@@ -320,20 +402,32 @@ io.on('connection', (socket) => {
   });
 
   // ── Whiteboard Draw ──
-  socket.on('wb_draw', ({ roomId, x0, y0, x1, y1, color, size }) => {
-    if (!roomId || !activeRooms.has(roomId)) return;
-    const roomState = activeRooms.get(roomId);
-    if (!roomState.wbHistory) roomState.wbHistory = [];
-    roomState.wbHistory.push({ x0, y0, x1, y1, color, size });
-    socket.to(roomId).emit('wb_draw_update', { x0, y0, x1, y1, color, size });
+  socket.on('wb_draw', async ({ roomId, x0, y0, x1, y1, color, size }) => {
+    if (!roomId) return;
+    try {
+      const roomState = await redis.getRoomState(roomId);
+      if (!roomState) return;
+      if (!roomState.wbHistory) roomState.wbHistory = [];
+      roomState.wbHistory.push({ x0, y0, x1, y1, color, size });
+      await redis.setRoomState(roomId, roomState);
+      socket.to(roomId).emit('wb_draw_update', { x0, y0, x1, y1, color, size });
+    } catch (err) {
+      console.error('Whiteboard draw error:', err.message);
+    }
   });
 
   // ── Whiteboard Clear ──
-  socket.on('wb_clear', ({ roomId }) => {
-    if (!roomId || !activeRooms.has(roomId)) return;
-    const roomState = activeRooms.get(roomId);
-    roomState.wbHistory = [];
-    socket.to(roomId).emit('wb_clear_update');
+  socket.on('wb_clear', async ({ roomId }) => {
+    if (!roomId) return;
+    try {
+      const roomState = await redis.getRoomState(roomId);
+      if (!roomState) return;
+      roomState.wbHistory = [];
+      await redis.setRoomState(roomId, roomState);
+      socket.to(roomId).emit('wb_clear_update');
+    } catch (err) {
+      console.error('Whiteboard clear error:', err.message);
+    }
   });
 
   // ── Leave Room explicitly ──
@@ -350,26 +444,35 @@ async function leaveRoom(socket) {
   const roomId = socket.currentRoom;
   if (!roomId) return;
 
-  if (activeRooms.has(roomId)) {
-    const roomState = activeRooms.get(roomId);
-    roomState.participants.delete(socket.id);
+  try {
+    const hasActiveRoom = await redis.hasRoom(roomId);
+    if (hasActiveRoom) {
+      const roomState = await redis.getRoomState(roomId);
+      const remainingCount = await redis.removeParticipant(roomId, socket.id);
 
-    socket.to(roomId).emit('user_left', {
-      userId:   socket.user.id,
-      username: socket.user.username,
-      socketId: socket.id,
-    });
+      socket.to(roomId).emit('user_left', {
+        userId:   socket.user.id,
+        username: socket.user.username,
+        socketId: socket.id,
+      });
 
-    // Save final snapshot
-    if (roomState.code !== undefined) {
-      clearTimeout(roomState._saveTimer);
-      pool.query('UPDATE rooms SET code_snapshot = $1, updated_at = NOW() WHERE id = $2', [roomState.code, roomId])
-        .catch(() => {});
+      // Save final snapshot if code is present
+      if (roomState && roomState.code !== undefined) {
+        if (saveTimers.has(roomId)) {
+          clearTimeout(saveTimers.get(roomId));
+          saveTimers.delete(roomId);
+        }
+        await pool.query('UPDATE rooms SET code_snapshot = $1, updated_at = NOW() WHERE id = $2', [roomState.code, roomId])
+          .catch(() => {});
+        await redis.clearPendingAutoSave(roomId);
+      }
+
+      if (remainingCount === 0) {
+        await redis.deleteRoom(roomId);
+      }
     }
-
-    if (roomState.participants.size === 0) {
-      activeRooms.delete(roomId);
-    }
+  } catch (err) {
+    console.error('Leave room error:', err.message);
   }
 
   socket.leave(roomId);
@@ -378,17 +481,21 @@ async function leaveRoom(socket) {
 
 // ─── Start Server ────────────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, async () => {
-  console.log(`\n🚀 DevSync Server running on http://localhost:${PORT}`);
-  console.log(`📡 WebSocket: Socket.io ready`);
+if (process.env.NODE_ENV !== 'test') {
+  server.listen(PORT, async () => {
+    console.log(`\n🚀 VolatileShell Server running on http://localhost:${PORT}`);
 
-  try {
-    await pool.query('SELECT NOW()');
-    console.log('✅ Supabase PostgreSQL connected\n');
-  } catch (err) {
-    console.error('❌ Database connection failed:', err.message);
-    console.log('⚠️  Server will continue but DB features will fail\n');
-  }
-});
+    // Connect to Redis (falls back to local memory if URL is invalid or server is down)
+    await redis.connectRedis();
 
-module.exports = { app, io }; // trigger nodemon restart
+    try {
+      await pool.query('SELECT NOW()');
+      console.log('✅ Supabase PostgreSQL connected\n');
+    } catch (err) {
+      console.error('❌ Database connection failed:', err.message);
+      console.log('⚠️  Server will continue but DB features will fail\n');
+    }
+  });
+}
+
+module.exports = { app, io, server };

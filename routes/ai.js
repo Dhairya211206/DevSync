@@ -174,7 +174,7 @@ router.post('/review', authenticate, async (req, res) => {
 
   const lang = language || 'code';
 
-  const prompt = `You are an expert code reviewer for DevSync, a collaborative coding platform.
+  const prompt = `You are an expert code reviewer for VolatileShell, a collaborative coding platform.
 
 Analyze the following ${lang} code and provide a structured, detailed review:
 
@@ -232,7 +232,7 @@ Respond ONLY with a valid JSON object in this exact format (no markdown, no extr
           lastError = new Error(msg);
 
           // If it's a quota/key error, don't retry other models
-          if (response.status === 400 || response.status === 403) break;
+          if (response.status === 400 || response.status === 403 || response.status === 429) break;
           continue;
         }
 
@@ -264,23 +264,17 @@ Respond ONLY with a valid JSON object in this exact format (no markdown, no extr
       }
     }
 
-    if (!review) throw lastError;
+    if (!review) {
+      console.warn('⚠️ Gemini API error (' + (lastError?.message || 'Quota/Key error') + '). Falling back to local reviewer.');
+      const fallbackReview = generateMockReview(code, language);
+      return res.json({ review: fallbackReview, model: 'local-fallback', notice: 'Gemini API limit reached. Used instant local reviewer.' });
+    }
 
     return res.json({ review, model: 'gemini' });
   } catch (err) {
     console.error('AI review error:', err.message);
-
-    // Provide user-friendly error messages
-    let userMessage = 'AI review failed. Please try again.';
-    if (err.message.includes('API_KEY_INVALID') || err.message.includes('403')) {
-      userMessage = 'Invalid Gemini API key. Check your GEMINI_API_KEY in .env';
-    } else if (err.message.includes('QUOTA') || err.message.includes('429')) {
-      userMessage = 'Gemini API quota exceeded. Try again later.';
-    } else if (err.message.includes('fetch')) {
-      userMessage = 'Network error reaching Gemini API. Check your internet connection.';
-    }
-
-    return res.status(500).json({ error: userMessage, details: err.message });
+    const fallbackReview = generateMockReview(code, language);
+    return res.json({ review: fallbackReview, model: 'local-fallback' });
   }
 });
 

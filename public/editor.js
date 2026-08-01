@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   DevSync — Editor + Socket + AI + Real-time collaboration
+   VolatileShell — Editor + Socket + AI + Real-time collaboration
    ═══════════════════════════════════════════════════════════════ */
 (function () {
 'use strict';
@@ -13,12 +13,12 @@ const esc = s => String(s || '')
 
 /* ── Starter code per language ── */
 const STARTERS = {
-  javascript: `// DevSync — JavaScript\nfunction greet(name) {\n  return \`Hello, \${name}! Let's build together.\`;\n}\nconsole.log(greet("World"));\n`,
-  python:     `# DevSync — Python\ndef greet(name):\n    return f"Hello, {name}! Let's build together."\n\nprint(greet("World"))\n`,
-  typescript: `// DevSync — TypeScript\ninterface Greeter {\n  name: string;\n}\n\nfunction greet({ name }: Greeter): string {\n  return \`Hello, \${name}!\`;\n}\n\nconsole.log(greet({ name: "World" }));\n`,
-  java:       `// DevSync — Java\npublic class Main {\n  public static void main(String[] args) {\n    System.out.println("Hello, World!");\n  }\n}\n`,
-  cpp:        `// DevSync — C++\n#include <iostream>\nusing namespace std;\n\nint main() {\n  cout << "Hello, World!" << endl;\n  return 0;\n}\n`,
-  go:         `// DevSync — Go\npackage main\n\nimport "fmt"\n\nfunc main() {\n  fmt.Println("Hello, World!")\n}\n`,
+  javascript: `// VolatileShell — JavaScript\nfunction greet(name) {\n  return \`Hello, \${name}! Let's build together.\`;\n}\nconsole.log(greet("World"));\n`,
+  python:     `# VolatileShell — Python\ndef greet(name):\n    return f"Hello, {name}! Let's build together."\n\nprint(greet("World"))\n`,
+  typescript: `// VolatileShell — TypeScript\ninterface Greeter {\n  name: string;\n}\n\nfunction greet({ name }: Greeter): string {\n  return \`Hello, \${name}!\`;\n}\n\nconsole.log(greet({ name: "World" }));\n`,
+  java:       `// VolatileShell — Java\npublic class Main {\n  public static void main(String[] args) {\n    System.out.println("Hello, World!");\n  }\n}\n`,
+  cpp:        `// VolatileShell — C++\n#include <iostream>\nusing namespace std;\n\nint main() {\n  cout << "Hello, World!" << endl;\n  return 0;\n}\n`,
+  go:         `// VolatileShell — Go\npackage main\n\nimport "fmt"\n\nfunc main() {\n  fmt.Println("Hello, World!")\n}\n`,
 };
 
 let _editor      = null;
@@ -737,7 +737,7 @@ async function runAI() {
   openPanel('ai');
   const content = document.getElementById('aiReviewContent');
   if (content) {
-    content.innerHTML = '<div class="ai-placeholder"><div style="font-size:2rem">⚙️</div><p>Gemini is reviewing your code...</p></div>';
+    content.innerHTML = '<div class="ai-placeholder"><div style="font-size:2rem">⚙️</div><p>Analyzing code structure and performance...</p></div>';
   }
 
   const lang = document.getElementById('languageSelect')?.value || 'javascript';
@@ -781,7 +781,7 @@ async function debugErrorWithAI(code, language, errorMsg) {
     content.innerHTML = `
       <div class="ai-placeholder">
         <div class="spin" style="width:20px;height:20px;color:var(--purple-lt);margin-bottom:10px"></div>
-        <p>Gemini is diagnosing your compilation/runtime error...</p>
+        <p>Diagnosing compilation and runtime error...</p>
       </div>`;
   }
 
@@ -839,14 +839,7 @@ function renderAI(rv) {
        <pre class="ai-snippet">${esc(rv.optimized_snippet)}</pre>`
     : '';
 
-  const demoBanner = rv.demo
-    ? `<div class="ai-demo-banner">
-        <span>💡 <strong>Demo Mode:</strong> Running local static analysis. Set <code>GEMINI_API_KEY</code> in <code>.env</code> for real Gemini AI review.</span>
-       </div>`
-    : '';
-
   document.getElementById('aiReviewContent').innerHTML = `
-    ${demoBanner}
     <div class="ai-top">
       <div class="ai-score" style="color:${scCol};background:${scCol}18;border-color:${scCol}40">★ ${sc}/10</div>
       ${rv.complexity ? `<div class="ai-complexity">⏱ ${esc(rv.complexity)}</div>` : ''}

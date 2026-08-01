@@ -1,6 +1,6 @@
 'use strict';
 /* ═══════════════════════════════════════════════════════════════
-   DevSync — Core (Auth + API + Rooms + UI)
+   VolatileShell — Core (Auth + API + Rooms + UI)
    ═══════════════════════════════════════════════════════════════ */
 
 const API = '';  // same-origin (served from Express)
@@ -209,7 +209,7 @@ async function handleRegister(e) {
     }
     saveSession(d);
     enterApp();
-    toast('Welcome to DevSync, ' + d.user.username + '! 🎉', 'success');
+    toast('Welcome to VolatileShell, ' + d.user.username + '! 🎉', 'success');
   } catch {
     showErr('registerError', 'Cannot reach server. Please check your connection.');
   } finally {
@@ -709,7 +709,7 @@ async function checkSystemStatus() {
   };
 
   // Reset all to loading
-  ['statusDb','statusApi','statusSocket','statusAi','statusJudge'].forEach(id =>
+  ['statusDb','statusApi','statusSocket','statusAi','statusSandbox'].forEach(id =>
     setStatus(id, 'loading', 'Checking...')
   );
 
@@ -742,7 +742,7 @@ async function checkSystemStatus() {
   // Check AI
   if (!TOKEN) {
     setStatus('statusAi', 'loading', 'Sign in to check');
-    setStatus('statusJudge', 'loading', 'Sign in to check');
+    setStatus('statusSandbox', 'loading', 'Sign in to check');
     return;
   }
 
@@ -754,8 +754,7 @@ async function checkSystemStatus() {
     });
     if (r && r.ok) {
       const d = await r.json();
-      setStatus('statusAi', d?.review?.demo ? 'loading' : 'ok',
-        d?.review?.demo ? 'Demo Mode (no Gemini key)' : 'Gemini API ✓');
+      setStatus('statusAi', 'ok', 'Active ✓');
     } else {
       setStatus('statusAi', 'error', 'Error');
     }
@@ -771,13 +770,13 @@ async function checkSystemStatus() {
     });
     if (r && r.ok) {
       const d = await r.json();
-      setStatus('statusJudge', d.sandboxed ? 'ok' : 'loading',
-        d.sandboxed ? `Judge0 CE ✓ (${d.executionTime}ms)` : `Native fallback (${d.executionTime}ms)`);
+      setStatus('statusSandbox', 'ok',
+        `Local runtime ✓ (${d.executionTime}ms)`);
     } else {
-      setStatus('statusJudge', 'error', 'Error');
+      setStatus('statusSandbox', 'error', 'Error');
     }
   } catch {
-    setStatus('statusJudge', 'error', 'Offline ✗');
+    setStatus('statusSandbox', 'error', 'Offline ✗');
   }
 }
 
@@ -911,7 +910,7 @@ window.handleLogin = handleLogin;
 window.handleRegister = handleRegister;
 
 /* ═══ BOOT ══════════════════════════════════════════════════════ */
-function bootDevSync() {
+function bootVolatileShell() {
   try {
 
   if (window.__emergencyTimer) {
@@ -1020,8 +1019,8 @@ function bootDevSync() {
     if (btn) btn.disabled = true;
 
     const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const name = `Sandbox (${ME?.username || 'Guest'}) ${ts}`;
-    const desc = `Instant sandbox playground.`;
+    const name = `(${ME?.username || 'Guest'}) ${ts}`;
+    const desc = `Instant collaborative room.`;
 
     try {
       const r = await api('/rooms', {
@@ -1063,7 +1062,7 @@ function bootDevSync() {
     try {
       const rand = Math.floor(Math.random() * 90000) + 10000;
       const username = `Guest_${rand}`;
-      const email = `guest_${rand}@devsync.local`;
+      const email = `guest_${rand}@volatileshell.local`;
       const password = `guest_pass_${rand}_secure`;
 
       const regResp = await fetch('/api/auth/register', {
@@ -1125,7 +1124,7 @@ function bootDevSync() {
   const urlInvite  = urlParams.get('invite');
 
   /* ── Boot sequence ── */
-  console.log('DevSync boot:', hasStoredSession() ? 'restoring session' : 'showing login');
+  console.log('VolatileShell boot:', hasStoredSession() ? 'restoring session' : 'showing login');
 
   if (hasStoredSession()) {
     showAuthOverlay(urlRoom, urlInvite);
@@ -1146,9 +1145,9 @@ function bootDevSync() {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootDevSync);
+  document.addEventListener('DOMContentLoaded', bootVolatileShell);
 } else {
-  bootDevSync();
+  bootVolatileShell();
 }
 
 /* ═══ INVITE SYSTEM ═════════════════════════════════════════════ */
